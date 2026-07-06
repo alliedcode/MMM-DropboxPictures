@@ -32,6 +32,8 @@ Module.register("MMM-DropboxPictures", {
 
     hideOnFinish: false,
     maxImages: 3000,
+    serveFailureLimit: 5,
+    serveFailureRetryDelay: 1000 * 60,
 
     datetimeFormat: { dateStyle: "short", timeStyle: "short" }, //https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat#options
     locale: null, // null, 'en-US'
@@ -65,6 +67,7 @@ Module.register("MMM-DropboxPictures", {
     this.sendSocketNotification('INITIALIZE')
     this.running = this.activeConfig.autostart
     this.timer = new this.modules.Timer()
+    this.recovering = false
     this.log = (this.activeConfig.verbose) ? console.log : () => { }
   },
 
@@ -93,6 +96,8 @@ Module.register("MMM-DropboxPictures", {
 
     options.locale = Intl.getCanonicalLocales(options.locale ?? config.language ?? config.locale)?.[ 0 ] ?? ''
     options.callback = (typeof options.callback === 'function') ? options.callback : () => { }
+    options.serveFailureLimit = Math.max(Number(options.serveFailureLimit) || this.defaults.serveFailureLimit, 1)
+    options.serveFailureRetryDelay = Math.max(Number(options.serveFailureRetryDelay) || this.defaults.serveFailureRetryDelay, 1000 * 30)
     return options
   },
 
@@ -104,6 +109,7 @@ Module.register("MMM-DropboxPictures", {
     this.images = new ImageList(this.activeConfig)
     this.log('[DBXP] Prepare to scan.')
     this.errors = 0
+    this.recovering = false
     this.sendSocketNotification('SCAN', this.images.getOptions())
   },
 
@@ -169,27 +175,16 @@ Module.register("MMM-DropboxPictures", {
         this.images.callback('scanned', this.images.getList())
         break
       case 'SERVE_FAILED':
-        this.onServeFailed(payload.item, payload.error)
+        this.onServeFailed(payload?.item, payload?.error ?? payload?.err)
         break
       case 'SERVED':
         this.images.serve(payload?.serving).then(() => {
+          this.errors = 0
+          this.recovering = false
           this.updateView()
         }).catch((e) => {
           console.error(e.stack)
-          this.errors++
-          if (this.errors > 5) {
-            this.log('[DBXP] Too many errors. It will stop.')
-            return
-          }
-          if (this.images.getLength() > 0) {
-            this.log('[DBXP] Image is not loaded. It will request the next.')
-            this.sendSocketNotification('SERVE', {
-              item: this.images.activate(1),
-              options: this.images.getOptions()
-            })
-          } else {
-            this.log('[DBXP] No image to serve anymore.')
-          }
+          this.handleServeError(payload?.serving?.item, e)
         })
         break
       case 'INITIALIZED':
@@ -244,17 +239,37 @@ Module.register("MMM-DropboxPictures", {
 
   onServeFailed: function (item, error) {
     this.log(`[DBXP] ${item?.name} serve failed:`, error)
+    this.handleServeError(item, error)
+  },
+
+  handleServeError: function (item, error) {
     this.errors++
-    if (this.errors > 5) {
-      this.log('[DBXP] Too many errors. It will stop.')
-      //this.sendSocketNotification('SCAN', this.images.getOptions())
+    this.images.callback('serveFailed', { item, error })
+    if (this.errors > this.activeConfig.serveFailureLimit) {
+      this.scheduleServeRecovery(error)
       return
     }
-    this.images.callback('serveFailed', { item, error })
+    if (this.images.getLength() <= 0) {
+      this.log('[DBXP] No image to serve anymore.')
+      return
+    }
+    this.log('[DBXP] Image is not loaded. It will request the next.')
     this.sendSocketNotification('SERVE', {
       item: this.images.activate(1),
       options: this.images.getOptions()
     })
+  },
+
+  scheduleServeRecovery: function (error) {
+    if (this.recovering) return
+    const delay = this.activeConfig.serveFailureRetryDelay
+    this.recovering = true
+    this.log(`[DBXP] Too many serve errors. It will retry after ${delay}ms.`)
+    this.images.callback('serveRetryScheduled', { error, delay })
+    this.timer.stop()
+    this.timer.start(() => {
+      this.prepare(this.activeConfig)
+    }, delay)
   },
 
   replaceImage: function () {

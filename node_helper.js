@@ -399,9 +399,14 @@ module.exports = NodeHelper.create({
       this.sendSocketNotification('SERVED', { serving })
       log('[DBXP] Serving:', item.name)
     } catch (err) {
-      log(`[DBXP] ${item.name} failed to serve.`, err)
+      log(`[DBXP] ${item?.name} failed to serve.`, err)
       console.error(err.stack)
-      this.sendSocketNotification('SERVE_FAILED', { item, err })
+      const error = {
+        name: err?.name,
+        message: err?.message ?? String(err),
+        stack: err?.stack,
+      }
+      this.sendSocketNotification('SERVE_FAILED', { item, error, err: error })
     }
   },
 })

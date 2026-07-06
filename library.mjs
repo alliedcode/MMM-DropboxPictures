@@ -1,5 +1,16 @@
 let log = () => { }
 
+function shuffle(items) {
+  const shuffled = [ ...items ]
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const temp = shuffled[ i ]
+    shuffled[ i ] = shuffled[ j ]
+    shuffled[ j ] = temp
+  }
+  return shuffled
+}
+
 class ImageList {
   #options = {}
   #images = []
@@ -14,7 +25,6 @@ class ImageList {
     const {fileSizeMinMax, clientModifiedTimeMinMax, serverModifiedTimeMinMax, fileExtensions, fileNames, sort} = this.#options
     const sorter = (a, b) => {
       if (typeof sort === 'function') return sort(a, b)
-      if (sort === 'random') return Math.random() - 0.5
       if (sort === 'filenameASC') return a.name.localeCompare(b.name)
       if (sort === 'filenameDESC') return b.name.localeCompare(a.name)
       if (sort === 'serverTimeASC') return a.server_modified.localeCompare(b.server_modified)
@@ -35,7 +45,7 @@ class ImageList {
       //if (!res) log(`[DBXP] ${t} is out of range. (timeMinMax:${range})`)
       return res
     }
-    this.#images = scanned.filter((i) => {
+    const filtered = scanned.filter((i) => {
       return (
         validSize(i.size)
         && validTime(i.client_modified, clientModifiedTimeMinMax)
@@ -46,7 +56,9 @@ class ImageList {
           return r.test(i.name)
         }))
       )
-    }).sort(sorter).map((i, index) => {
+    })
+    const ordered = (sort === 'random') ? shuffle(filtered) : filtered.sort(sorter)
+    this.#images = ordered.map((i, index) => {
       i.index = index
       return i
     })
