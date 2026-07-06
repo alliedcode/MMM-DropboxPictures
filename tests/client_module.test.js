@@ -73,6 +73,13 @@ function createModuleState(options = {}) {
 }
 
 describe('MMM-DropboxPictures client module', () => {
+  it('normalizes transitionEffect to supported class suffixes', () => {
+    const module = createModuleState()
+
+    assert.equal(module.regularizeConfig({ transitionEffect: 'fade' }).transitionEffect, 'fade')
+    assert.equal(module.regularizeConfig({ transitionEffect: 'unexpected' }).transitionEffect, 'default')
+  })
+
   it('requests the next image while under the serve failure limit', () => {
     const module = createModuleState()
 

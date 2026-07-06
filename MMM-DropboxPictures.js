@@ -28,6 +28,7 @@ Module.register("MMM-DropboxPictures", {
 
     objectFit: 'auto', // 'cover', 'contain', 'auto',
     fillBackground: true, // true or false
+    transitionEffect: 'default', // 'default', 'fade'
     rescanLoop: true, // true or false
 
     hideOnFinish: false,
@@ -98,6 +99,7 @@ Module.register("MMM-DropboxPictures", {
     options.callback = (typeof options.callback === 'function') ? options.callback : () => { }
     options.serveFailureLimit = Math.max(Number(options.serveFailureLimit) || this.defaults.serveFailureLimit, 1)
     options.serveFailureRetryDelay = Math.max(Number(options.serveFailureRetryDelay) || this.defaults.serveFailureRetryDelay, 1000 * 30)
+    options.transitionEffect = [ 'default', 'fade' ].includes(options.transitionEffect) ? options.transitionEffect : this.defaults.transitionEffect
     return options
   },
 
@@ -304,6 +306,7 @@ Module.register("MMM-DropboxPictures", {
   getDom: function () {
     const wrapper = document.createElement("div")
     wrapper.classList.add("DBXP")
+    wrapper.classList.add(`transition-${this.activeConfig.transitionEffect}`)
     wrapper.id = "DBXP_" + this.identifier
     wrapper.style.setProperty('--width', this.activeConfig.width)
     wrapper.style.setProperty('--height', this.activeConfig.height)
